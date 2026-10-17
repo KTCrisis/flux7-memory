@@ -81,6 +81,7 @@ Drop TTL-expired entries from the index (the markdown workspace is left untouche
 | `MEM7_TOKEN` | *(empty)* | Bearer token required on `/rpc`, `/mcp`, `/sse` and `/memory/*` when set; also what lets a request speak for an agent (see below) |
 | `MEM7_SCOPES` | *(empty)* | JSON file of read scopes per agent; empty = reads not scoped |
 | `MEM7_CHAIN_KEY` | *(empty)* | Key of the workspace's hash chain (HMAC-SHA256); empty = SHA-256 |
+| `MEM7_CHAIN_KEYS_RETIRED` | *(empty)* | Earlier chain keys, comma-separated: they verify the stretches before a `mem7 rekey`, never seal |
 | `MEM7_MAX_ENTRIES` | `10000` | Soft ceiling on live entries |
 | `MEM7_EMBED_URL` | *(empty)* | Base URL of the embedding provider. Setting this enables hybrid search |
 | `MEM7_EMBED_MODEL` | `nomic-embed-text` | Model name passed to the embedding API |
@@ -276,7 +277,17 @@ seals: HMAC-SHA256 with MEM7_CHAIN_KEY
 chain holds
 ```
 
-With `MEM7_CHAIN_KEY` the seal is an HMAC-SHA256: editing the workspace without the key leaves a break no one can reseal. Without it, a plain SHA-256 catches accidents and careless edits, not a forger. Keep the key stable: entries sealed with one key do not verify with another. Entries written before the chain existed are counted, not checked; the chain starts at the first sealed entry. The workspace stays plain markdown you can read and edit by hand; an edit now shows.
+With `MEM7_CHAIN_KEY` the seal is an HMAC-SHA256: editing the workspace without the key leaves a break no one can reseal. Without it, a plain SHA-256 catches accidents and careless edits, not a forger. The key changes only through `mem7 rekey` (below): changed in the environment alone, the next entry breaks the chain. Entries written before the chain existed are counted, not checked; the chain starts at the first sealed entry. The workspace stays plain markdown you can read and edit by hand; an edit now shows.
+
+#### Rotating the key
+
+```
+$ systemctl stop mem7
+$ MEM7_CHAIN_KEY=<current> MEM7_NEW_CHAIN_KEY=<new> mem7 rekey --agent <who>
+chain handed to key 402a8acd4a904b1a (425 entries sealed, 1 rotation(s))
+```
+
+`rekey` checks that the chain holds, then appends a rekey entry sealed with the new key over the last seal of the old one. Set `MEM7_CHAIN_KEY` to the new key, add the old one to `MEM7_CHAIN_KEYS_RETIRED`, and start the daemon. A holder of the retired key can no longer reseal the entries before the rotation (the rekey entry would not follow them) nor append after it, and `verify` requires the chain to end under the current key. Stop the daemon first: it keeps the chain head in memory. `rekey` also moves a keyless chain (SHA-256) to a key.
 
 ## Tools
 

@@ -207,6 +207,29 @@ func formatDeleteEntry(entity, agent, traceID string, when time.Time) string {
 	return sb.String()
 }
 
+// formatRekeyEntry writes the entry that hands the chain to a new key. It is
+// sealed with that key, over the seal before it, so the entries above stay
+// vouched for after the old key is retired (chain.go).
+func formatRekeyEntry(keyID, agent string, when time.Time) string {
+	ts := when.UTC().Format(time.RFC3339)
+	var sb strings.Builder
+	sb.WriteString("\n## [chain rekey]\n\n")
+	sb.WriteString(envelopeOpen)
+	sb.WriteByte('\n')
+	sb.WriteString("op: rekey\n")
+	if agent != "" {
+		sb.WriteString("agent: " + agent + "\n")
+	}
+	sb.WriteString("key: " + keyID + "\n")
+	sb.WriteString("created: " + ts + "\n")
+	sb.WriteString("updated: " + ts + "\n")
+	sb.WriteString(envelopeEnd)
+	sb.WriteString("\n\nChain key rotated: the entries above are sealed with the previous key, the entries below with key " + keyID + ".\n\n")
+	sb.WriteString(entrySep)
+	sb.WriteByte('\n')
+	return sb.String()
+}
+
 func formatDeleteTagsEntry(tags []string, agent, traceID string, when time.Time) string {
 	var sb strings.Builder
 	sb.WriteString("\n## [delete-tags: ")
@@ -256,6 +279,7 @@ type mdEntry struct {
 	Body       string
 	ValidFrom  time.Time
 	ValidTo    time.Time
+	Key        string // rekey entries only: id of the key that seals from here on
 	Prev       string // hash of the entry before it in the chain
 	Hash       string // this entry's seal (chain.go)
 	SourceFile string
@@ -352,6 +376,12 @@ func parseEnvelopeLine(e *mdEntry, line string) {
 	case "valid_to":
 		if t, err := time.Parse(time.RFC3339, val); err == nil {
 			e.ValidTo = t
+		}
+	case "key":
+		// only a rekey entry names a key; elsewhere the line is not ours
+		// and must not change the entry's seal
+		if e.Op == "rekey" {
+			e.Key = val
 		}
 	case "prev":
 		e.Prev = val
