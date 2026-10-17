@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/KTCrisis/flux7-memory/internal/memory"
@@ -43,8 +44,10 @@ func run(args []string) error {
 		return runPrune(args[1:])
 	case "verify":
 		return runVerify(args[1:])
+	case "rekey":
+		return runRekey(args[1:])
 	default:
-		return fmt.Errorf("unknown subcommand %q (valid: serve, rescan, prune, verify)", args[0])
+		return fmt.Errorf("unknown subcommand %q (valid: serve, rescan, prune, verify, rekey)", args[0])
 	}
 }
 
@@ -75,6 +78,11 @@ func newStore() (*memory.Store, error) {
 	}
 	if key := os.Getenv("MEM7_CHAIN_KEY"); key != "" {
 		s.SetChainKey([]byte(key))
+	}
+	s.SetRetiredKeys(retiredKeys()...)
+	if r, err := s.VerifyChain(); err == nil && r.Break != nil {
+		// writing on would seal new entries over a break nobody sees
+		log.Printf("mem7 WARNING: the hash chain does not hold at %s:%d: %s", r.Break.File, r.Break.Line, r.Break.Reason)
 	}
 	if url := os.Getenv("MEM7_EMBED_URL"); url != "" {
 		model := os.Getenv("MEM7_EMBED_MODEL")
@@ -275,6 +283,18 @@ func runPrune(args []string) error {
 
 // --- verify mode ---
 
+// retiredKeys reads MEM7_CHAIN_KEYS_RETIRED: the keys of earlier stretches
+// of the chain, comma-separated. They verify, they never seal.
+func retiredKeys() [][]byte {
+	var keys [][]byte
+	for _, k := range strings.Split(os.Getenv("MEM7_CHAIN_KEYS_RETIRED"), ",") {
+		if k = strings.TrimSpace(k); k != "" {
+			keys = append(keys, []byte(k))
+		}
+	}
+	return keys
+}
+
 // runVerify walks the workspace's hash chain and reports the first entry it
 // does not vouch for. Exit status 1 when the chain is broken.
 func runVerify(args []string) error {
@@ -283,7 +303,7 @@ func runVerify(args []string) error {
 		return err
 	}
 	key := []byte(os.Getenv("MEM7_CHAIN_KEY"))
-	r, err := memory.VerifyChain(dataDir(), key)
+	r, err := memory.VerifyChain(dataDir(), key, retiredKeys()...)
 	if err != nil {
 		return err
 	}
@@ -291,11 +311,42 @@ func runVerify(args []string) error {
 	if r.Keyed {
 		mode = "HMAC-SHA256 with MEM7_CHAIN_KEY"
 	}
-	fmt.Printf("%d entries: %d sealed, %d written before the chain\nseals: %s\n", r.Entries, r.Sealed, r.Legacy, mode)
+	fmt.Printf("%d entries: %d sealed, %d written before the chain\nseals: %s, key %s, %d rotation(s)\n", r.Entries, r.Sealed, r.Legacy, mode, r.Key, r.Rekeys)
 	if r.Break != nil {
 		fmt.Printf("BROKEN at %s:%d (%s): %s\n", r.Break.File, r.Break.Line, r.Break.Entity, r.Break.Reason)
 		os.Exit(1)
 	}
 	fmt.Println("chain holds")
+	return nil
+}
+
+// --- rekey mode ---
+
+// runRekey hands the chain from MEM7_CHAIN_KEY to MEM7_NEW_CHAIN_KEY. The
+// daemon must be stopped: it keeps the chain head in memory.
+func runRekey(args []string) error {
+	fs := flag.NewFlagSet("rekey", flag.ContinueOnError)
+	agent := fs.String("agent", "operator", "who rotates the key, recorded in the rekey entry")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	newKey := []byte(os.Getenv("MEM7_NEW_CHAIN_KEY"))
+	if len(newKey) == 0 {
+		return fmt.Errorf("rekey: set MEM7_NEW_CHAIN_KEY to the new key (MEM7_CHAIN_KEY holds the current one)")
+	}
+	store, err := newStore()
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	r, err := store.Rekey(newKey, *agent)
+	if err != nil {
+		return err
+	}
+	if r.Break != nil {
+		return fmt.Errorf("rekey written, but the chain does not verify: %s", r.Break.Reason)
+	}
+	fmt.Printf("chain handed to key %s (%d entries sealed, %d rotation(s))\n", r.Key, r.Sealed, r.Rekeys)
+	fmt.Println("now: MEM7_CHAIN_KEY=<new key>, and add the old key to MEM7_CHAIN_KEYS_RETIRED; then start the daemon")
 	return nil
 }

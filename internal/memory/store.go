@@ -24,7 +24,8 @@ type Store struct {
 	emb      *embedder
 	embCache map[int64][]float32
 	rnk      *reranker
-	scopes   *Scopes // nil: reads are not scoped (see caller.go)
+	scopes   *Scopes  // nil: reads are not scoped (see caller.go)
+	retired  [][]byte // keys of earlier stretches of the chain, for verification
 }
 
 func (s *Store) SetEmbedder(url, model, provider, key string) {
