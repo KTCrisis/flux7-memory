@@ -49,6 +49,16 @@ func TestNaturalizeFTSQuery(t *testing.T) {
 			want: "autres* avatars*",
 		},
 		{
+			name: "english words that are french stop words stay in english",
+			in:   "my son plus his car",
+			want: "son plus* car",
+		},
+		{
+			name: "same words dropped in a french question",
+			in:   "est-ce que son car est plus rapide",
+			want: "rapide*",
+		},
+		{
 			name: "short accented token counted in letters",
 			in:   "thé café",
 			want: "thé café*",
