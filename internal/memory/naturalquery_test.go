@@ -34,6 +34,36 @@ func TestNaturalizeFTSQuery(t *testing.T) {
 			want: "melanie* paint*",
 		},
 		{
+			name: "accented word kept whole",
+			in:   "la mémoire de PDA",
+			want: "mémoire* pda",
+		},
+		{
+			name: "french question keeps only what it asks about",
+			in:   "quel est ta mémoire sur glados par exemple",
+			want: "mémoire* glados* exemple*",
+		},
+		{
+			name: "french elision",
+			in:   "qu'est-ce que tu peux me dire sur les autres avatars ?",
+			want: "autres* avatars*",
+		},
+		{
+			name: "english words that are french stop words stay in english",
+			in:   "my son plus his car",
+			want: "son plus* car",
+		},
+		{
+			name: "same words dropped in a french question",
+			in:   "est-ce que son car est plus rapide",
+			want: "rapide*",
+		},
+		{
+			name: "short accented token counted in letters",
+			in:   "thé café",
+			want: "thé café*",
+		},
+		{
 			name: "punctuation stripped, short tokens keep no wildcard",
 			in:   "Caroline's painting, yes!",
 			want: "caroline* painting* yes",
