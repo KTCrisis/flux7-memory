@@ -1,6 +1,10 @@
 module github.com/KTCrisis/flux7-memory
 
-go 1.25.0
+go 1.26.0
+
+toolchain go1.26.11
+
+require modernc.org/sqlite v1.48.2
 
 require (
 	github.com/dustin/go-humanize v1.0.1 // indirect
@@ -12,5 +16,4 @@ require (
 	modernc.org/libc v1.70.0 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.11.0 // indirect
-	modernc.org/sqlite v1.48.2 // indirect
 )
