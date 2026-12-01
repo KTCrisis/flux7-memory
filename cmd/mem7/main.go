@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -195,7 +196,7 @@ func serveStdio(ctx context.Context, t transport.Transport, in io.Reader, out io
 
 func runServe(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	listen := fs.String("listen", envOr("MEM7_LISTEN", ":9070"), "address to listen on")
+	listen := fs.String("listen", envOr("MEM7_LISTEN", defaultListen), "address to listen on (\":9070\" for every interface)")
 	token := fs.String("token", os.Getenv("MEM7_TOKEN"), "bearer token for authentication (empty = disabled, logs a warning)")
 	scopes := fs.String("scopes", os.Getenv("MEM7_SCOPES"), "JSON file of read scopes per agent (empty = reads not scoped)")
 	if err := fs.Parse(args); err != nil {
@@ -221,6 +222,9 @@ func runServe(args []string) error {
 	}
 	if *token == "" {
 		logger.Println("WARNING: serving without authentication (no --token / MEM7_TOKEN set)")
+		if !loopbackOnly(*listen) {
+			logger.Printf("WARNING: %s is reachable from other hosts: anyone on the network can read and write this memory", *listen)
+		}
 		if *scopes != "" {
 			logger.Println("WARNING: scopes need a token: without one, no request can carry an identity, so nothing is scoped")
 		}
@@ -230,6 +234,24 @@ func runServe(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return server.ListenAndServe(ctx, *listen)
+}
+
+// defaultListen keeps the daemon on this machine: it starts without a token,
+// so the default must not be reachable from the network.
+const defaultListen = "127.0.0.1:9070"
+
+// loopbackOnly reports whether addr binds a loopback host. An empty host
+// (":9070") binds every interface.
+func loopbackOnly(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil || host == "" {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func envOr(key, fallback string) string {
