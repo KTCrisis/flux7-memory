@@ -34,15 +34,12 @@ A lightweight MCP server in Go for shared memory across AI agents. Single binary
 ## Quick start
 
 ```bash
-go install github.com/KTCrisis/flux7-memory/cmd/mem7@latest
+curl -fsSL https://raw.githubusercontent.com/KTCrisis/flux7-memory/main/install.sh | sh
 ```
 
-Or build from source :
+The script downloads the binary of the latest release for Linux or macOS into `~/.local/bin`. Add `--service` (or `--system`) to run the shared daemon under systemd, on `127.0.0.1:9070`. Windows: take `mem7_windows_amd64.zip` from the [releases page](https://github.com/KTCrisis/flux7-memory/releases).
 
-```bash
-cd flux7-memory
-go build -o ~/go/bin/mem7 ./cmd/mem7
-```
+With Go, `go install github.com/KTCrisis/flux7-memory/cmd/mem7@latest` puts it in `~/go/bin`, and from a clone `make install` does the same. The examples below use `~/go/bin/mem7`; use the path of your install.
 
 Default stdio mode (MCP client spawns the binary) :
 

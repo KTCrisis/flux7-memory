@@ -46,8 +46,11 @@ func run(args []string) error {
 		return runVerify(args[1:])
 	case "rekey":
 		return runRekey(args[1:])
+	case "version", "--version", "-v":
+		fmt.Println("mem7", memory.Version)
+		return nil
 	default:
-		return fmt.Errorf("unknown subcommand %q (valid: serve, rescan, prune, verify, rekey)", args[0])
+		return fmt.Errorf("unknown subcommand %q (valid: serve, rescan, prune, verify, rekey, version)", args[0])
 	}
 }
 
