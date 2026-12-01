@@ -4,7 +4,7 @@ After=network.target
 
 [Service]
 Type=simple
-ExecStart=%h/go/bin/mem7 serve --listen :9070
+ExecStart=%h/go/bin/mem7 serve --listen 127.0.0.1:9070
 Restart=on-failure
 RestartSec=3
 Environment=MEM7_DIR=%h/.mem7

@@ -92,10 +92,10 @@ The server is a single Go binary — zero dependencies, runs anywhere, deploys i
 go install github.com/KTCrisis/flux7-memory/cmd/mem7@latest
 
 # Run with hybrid search (optional, needs Ollama)
-MEM7_EMBED_URL=http://localhost:11434 mem7 serve --listen :9070
+MEM7_EMBED_URL=http://localhost:11434 mem7 serve
 
 # Or pure BM25, no dependencies
-mem7 serve --listen :9070
+mem7 serve
 ```
 
 Apache 2.0 licensed. [github.com/KTCrisis/flux7-memory](https://github.com/KTCrisis/flux7-memory)

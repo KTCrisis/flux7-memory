@@ -70,3 +70,27 @@ func TestStdioRoundTrip(t *testing.T) {
 		t.Fatalf("expected recall to contain 'world', got: %s", string(responses[3].Result))
 	}
 }
+
+func TestDefaultListenIsLoopback(t *testing.T) {
+	if !loopbackOnly(defaultListen) {
+		t.Fatalf("default listen %q must stay on loopback: serve starts without a token", defaultListen)
+	}
+}
+
+func TestLoopbackOnly(t *testing.T) {
+	cases := map[string]bool{
+		"127.0.0.1:9070":   true,
+		"localhost:9070":   true,
+		"[::1]:9070":       true,
+		":9070":            false,
+		"0.0.0.0:9070":     false,
+		"192.168.1.1:9070": false,
+		"[::]:9070":        false,
+		"not an address":   false,
+	}
+	for addr, want := range cases {
+		if got := loopbackOnly(addr); got != want {
+			t.Errorf("loopbackOnly(%q) = %v, want %v", addr, got, want)
+		}
+	}
+}

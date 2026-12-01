@@ -52,8 +52,10 @@ If a `mem7 serve` daemon is already running, stdio mode auto-detects it and beco
 Daemon mode (shared across multiple clients via HTTP + SSE) :
 
 ```bash
-MEM7_TOKEN=mem7_secret123 ~/go/bin/mem7 serve --listen :9070
+MEM7_TOKEN=mem7_secret123 ~/go/bin/mem7 serve
 ```
+
+The daemon listens on `127.0.0.1:9070`, this machine only. To serve other hosts, pass `--listen :9070` and set a token: without one, anyone who can reach the port reads and writes the memory.
 
 Exposes `/rpc` (HTTP JSON-RPC), `/sse` + `/messages` (MCP SSE transport), `/healthz`, and `/memory/snapshot_reminder`. flux7-mesh connects via SSE for MCP tool calls and via `/rpc` for decision writes — one daemon, one database.
 
@@ -74,7 +76,7 @@ Drop TTL-expired entries from the index (the markdown workspace is left untouche
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `MEM7_DIR` | `~/.mem7` | Data directory (hosts `workspace/` and `index.db`) |
-| `MEM7_LISTEN` | `:9070` | HTTP bind address when in `serve` mode |
+| `MEM7_LISTEN` | `127.0.0.1:9070` | HTTP bind address when in `serve` mode; `:9070` opens it to every interface (set `MEM7_TOKEN` first). The Docker image sets `:9070` |
 | `MEM7_TOKEN` | *(empty)* | Bearer token required on `/rpc`, `/mcp`, `/sse` and `/memory/*` when set; also what lets a request speak for an agent (see below) |
 | `MEM7_SCOPES` | *(empty)* | JSON file of read scopes per agent; empty = reads not scoped |
 | `MEM7_CHAIN_KEY` | *(empty)* | Key of the workspace's hash chain (HMAC-SHA256); empty = SHA-256 |
@@ -87,7 +89,7 @@ Drop TTL-expired entries from the index (the markdown workspace is left untouche
 | `MEM7_RERANK_URL` | *(empty)* | Base URL of the reranking LLM. Setting this enables LLM reranking after RRF merge |
 | `MEM7_RERANK_MODEL` | `gemma4:e4b` | Model name passed to the Ollama generate API for reranking |
 
-Flags on `mem7 serve` mirror `MEM7_LISTEN`, `MEM7_TOKEN` and `MEM7_SCOPES` : `--listen :9070 --token mem7_... --scopes scopes.json`.
+Flags on `mem7 serve` mirror `MEM7_LISTEN`, `MEM7_TOKEN` and `MEM7_SCOPES` : `--listen 127.0.0.1:9070 --token mem7_... --scopes scopes.json`.
 
 To run the daemon as a systemd service, see [`contrib/systemd/mem7.service`](contrib/systemd/mem7.service) (adapt `User=` and paths, then `sudo systemctl enable --now mem7`).
 

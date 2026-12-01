@@ -11,7 +11,7 @@ After=network.target
 
 [Service]
 User=fluxart
-ExecStart=/home/fluxart/go/bin/mem7 serve --listen :9070
+ExecStart=/home/fluxart/go/bin/mem7 serve --listen 127.0.0.1:9070
 Restart=on-failure
 RestartSec=2
 
