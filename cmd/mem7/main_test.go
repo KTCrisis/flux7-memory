@@ -94,3 +94,20 @@ func TestLoopbackOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestVerifyVerdict(t *testing.T) {
+	holds := memory.ChainReport{Entries: 3, Sealed: 3, Keyed: true, Key: "abc"}
+	if out, code := verifyVerdict(holds, "HMAC"); code != 0 || !strings.Contains(out, "chain holds") {
+		t.Errorf("holds: code %d, %q", code, out)
+	}
+	broken := memory.ChainReport{Entries: 3, Sealed: 1, Break: &memory.ChainBreak{File: "f.md", Line: 7, Entity: "a:k", Reason: "content changed since it was sealed"}}
+	if out, code := verifyVerdict(broken, "SHA-256"); code != 1 || !strings.Contains(out, "BROKEN at f.md:7") {
+		t.Errorf("broken: code %d, %q", code, out)
+	}
+	// No key: no count, no "BROKEN", a distinct status and the way to load the key.
+	undecided := memory.ChainReport{Entries: 3, Break: &memory.ChainBreak{File: "f.md", Line: 7, Entity: "a:k", Undecided: true, Reason: "no key was given"}}
+	out, code := verifyVerdict(undecided, "SHA-256")
+	if code != 2 || strings.Contains(out, "BROKEN") || !strings.Contains(out, "NOT CHECKED") || !strings.Contains(out, "EnvironmentFile") {
+		t.Errorf("undecided: code %d, %q", code, out)
+	}
+}

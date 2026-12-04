@@ -86,7 +86,11 @@ func newStore() (*memory.Store, error) {
 	s.SetRetiredKeys(retiredKeys()...)
 	if r, err := s.VerifyChain(); err == nil && r.Break != nil {
 		// writing on would seal new entries over a break nobody sees
-		log.Printf("mem7 WARNING: the hash chain does not hold at %s:%d: %s", r.Break.File, r.Break.Line, r.Break.Reason)
+		if r.Break.Undecided {
+			log.Printf("mem7 WARNING: the hash chain was not checked: %s", r.Break.Reason)
+		} else {
+			log.Printf("mem7 WARNING: the hash chain does not hold at %s:%d: %s", r.Break.File, r.Break.Line, r.Break.Reason)
+		}
 	}
 	if url := os.Getenv("MEM7_EMBED_URL"); url != "" {
 		model := os.Getenv("MEM7_EMBED_MODEL")
@@ -336,13 +340,30 @@ func runVerify(args []string) error {
 	if r.Keyed {
 		mode = "HMAC-SHA256 with MEM7_CHAIN_KEY"
 	}
-	fmt.Printf("%d entries: %d sealed, %d written before the chain\nseals: %s, key %s, %d rotation(s)\n", r.Entries, r.Sealed, r.Legacy, mode, r.Key, r.Rekeys)
-	if r.Break != nil {
-		fmt.Printf("BROKEN at %s:%d (%s): %s\n", r.Break.File, r.Break.Line, r.Break.Entity, r.Break.Reason)
-		os.Exit(1)
+	out, code := verifyVerdict(r, mode)
+	fmt.Print(out)
+	if code != 0 {
+		os.Exit(code)
 	}
-	fmt.Println("chain holds")
 	return nil
+}
+
+// verifyVerdict words the report and picks the exit status: 0 the chain holds,
+// 1 it is broken, 2 it could not be checked because the key is missing. The
+// last case prints no count and no "BROKEN": nothing was established.
+func verifyVerdict(r memory.ChainReport, mode string) (string, int) {
+	if r.Break != nil && r.Break.Undecided {
+		return fmt.Sprintf("NOT CHECKED: %s\n"+
+			"first sealed entry: %s:%d (%s)\n"+
+			"A daemon under systemd keeps the key in its environment file. Load it, then run again:\n"+
+			"  set -a; . <EnvironmentFile of the service>; set +a; mem7 verify\n",
+			r.Break.Reason, r.Break.File, r.Break.Line, r.Break.Entity), 2
+	}
+	head := fmt.Sprintf("%d entries: %d sealed, %d written before the chain\nseals: %s, key %s, %d rotation(s)\n", r.Entries, r.Sealed, r.Legacy, mode, r.Key, r.Rekeys)
+	if r.Break != nil {
+		return head + fmt.Sprintf("BROKEN at %s:%d (%s): %s\n", r.Break.File, r.Break.Line, r.Break.Entity, r.Break.Reason), 1
+	}
+	return head + "chain holds\n", 0
 }
 
 // --- rekey mode ---
