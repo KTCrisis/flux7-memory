@@ -108,8 +108,9 @@ func TestChainWithKey(t *testing.T) {
 	if r, _ := VerifyChain(s.dir, []byte("k3y")); r.Break != nil || !r.Keyed {
 		t.Fatalf("with the key: %+v", r.Break)
 	}
-	if r, _ := VerifyChain(s.dir, nil); r.Break == nil || !strings.Contains(r.Break.Reason, "MEM7_CHAIN_KEY") {
-		t.Fatalf("without the key the HMAC must not verify: %+v", r.Break)
+	// Without the key nothing can be concluded: that is not a broken chain.
+	if r, _ := VerifyChain(s.dir, nil); r.Break == nil || !r.Break.Undecided || !strings.Contains(r.Break.Reason, "MEM7_CHAIN_KEY") {
+		t.Fatalf("without the key the check must stay undecided and name MEM7_CHAIN_KEY: %+v", r.Break)
 	}
 	if r, _ := VerifyChain(s.dir, []byte("other")); r.Break == nil {
 		t.Fatal("a wrong key must not verify")
@@ -147,4 +148,21 @@ func mustTime(t *testing.T, s string) time.Time {
 		t.Fatal(err)
 	}
 	return tm
+}
+
+// An unkeyed chain whose first entry was edited is a real break, not a missing
+// key: the entries after it are still plain seals, which tells the two apart.
+func TestEditedFirstEntryOfAPlainChainIsABreak(t *testing.T) {
+	s := newStore(t)
+	storeOK(t, s, "a", "first", Caller{})
+	storeOK(t, s, "b", "second", Caller{})
+	f := dailyFile(t, s.dir)
+	data, _ := os.ReadFile(f)
+	if err := os.WriteFile(f, []byte(strings.Replace(string(data), "first", "f1rst", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r, _ := VerifyChain(s.dir, nil)
+	if r.Break == nil || r.Break.Undecided {
+		t.Fatalf("want a break that is not undecided: %+v", r.Break)
+	}
 }

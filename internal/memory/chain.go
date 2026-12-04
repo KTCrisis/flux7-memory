@@ -187,6 +187,29 @@ type ChainBreak struct {
 	Line   int    `json:"line"`
 	Entity string `json:"entity"`
 	Reason string `json:"reason"`
+	// Undecided is set when no key was given and nothing in the workspace is a
+	// plain SHA-256 seal: the chain is most likely sealed with a key, and the
+	// check could not conclude either way. It is not evidence of a change.
+	Undecided bool `json:"undecided,omitempty"`
+}
+
+// anyPlainSeal reports whether at least one sealed entry of the workspace is a
+// plain SHA-256 seal, which tells an unkeyed chain from a keyed one when no key
+// is at hand. A seal covers the entry's own fields and prev, so each entry is
+// checked on its own.
+func anyPlainSeal(files []string) bool {
+	for _, file := range files {
+		entries, err := parseDailyFile(file)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if e.Hash != "" && e.Op != "rekey" && seal(nil, e, e.Prev) == e.Hash {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // VerifyChain walks every entry of the workspace in order and checks each
@@ -220,26 +243,26 @@ func VerifyChain(root string, current []byte, retired ...[]byte) (ChainReport, e
 					r.Legacy++
 					continue
 				}
-				r.Break = &ChainBreak{file, e.SourceLine, e.Entity, "entry without a seal after the chain started"}
+				r.Break = &ChainBreak{File: file, Line: e.SourceLine, Entity: e.Entity, Reason: "entry without a seal after the chain started"}
 				return r, nil
 			}
 			if started && e.Prev != head {
-				r.Break = &ChainBreak{file, e.SourceLine, e.Entity, "does not follow the previous seal: an entry was removed, added or reordered before it"}
+				r.Break = &ChainBreak{File: file, Line: e.SourceLine, Entity: e.Entity, Reason: "does not follow the previous seal: an entry was removed, added or reordered before it"}
 				return r, nil
 			}
 			if !started && e.Prev != "" {
-				r.Break = &ChainBreak{file, e.SourceLine, e.Entity, "the first sealed entry points to a predecessor that is missing"}
+				r.Break = &ChainBreak{File: file, Line: e.SourceLine, Entity: e.Entity, Reason: "the first sealed entry points to a predecessor that is missing"}
 				return r, nil
 			}
 			switch {
 			case e.Op == "rekey":
 				next, ok := ring[e.Key]
 				if !ok {
-					r.Break = &ChainBreak{file, e.SourceLine, e.Entity, "rotates to key " + e.Key + ", which is neither MEM7_CHAIN_KEY nor in MEM7_CHAIN_KEYS_RETIRED"}
+					r.Break = &ChainBreak{File: file, Line: e.SourceLine, Entity: e.Entity, Reason: "rotates to key " + e.Key + ", which is neither MEM7_CHAIN_KEY nor in MEM7_CHAIN_KEYS_RETIRED"}
 					return r, nil
 				}
 				if seal(next, e, e.Prev) != e.Hash {
-					r.Break = &ChainBreak{file, e.SourceLine, e.Entity, "rekey entry not sealed by the key it names"}
+					r.Break = &ChainBreak{File: file, Line: e.SourceLine, Entity: e.Entity, Reason: "rekey entry not sealed by the key it names"}
 					return r, nil
 				}
 				epoch = next
@@ -253,13 +276,22 @@ func VerifyChain(root string, current []byte, retired ...[]byte) (ChainReport, e
 					}
 				}
 				if !found {
+					// With no key at all and not one plain seal in the workspace, the
+					// chain is sealed with a key we were not given: say so instead of
+					// reporting a change (void, 2026-12-04: a verify run outside the
+					// service's environment read as a broken chain).
+					if len(current) == 0 && len(retired) == 0 && !anyPlainSeal(files) {
+						r.Break = &ChainBreak{File: file, Line: e.SourceLine, Entity: e.Entity, Undecided: true,
+							Reason: "no key was given and no entry is a plain SHA-256 seal: the chain is sealed with a key, set MEM7_CHAIN_KEY to check it"}
+						return r, nil
+					}
 					reason := "content changed since it was sealed"
 					if len(ring) == 1 {
 						reason += " (or it was sealed with a key: set MEM7_CHAIN_KEY)"
 					} else {
 						reason += " (or it was sealed with a key not given: add it to MEM7_CHAIN_KEYS_RETIRED)"
 					}
-					r.Break = &ChainBreak{file, e.SourceLine, e.Entity, reason}
+					r.Break = &ChainBreak{File: file, Line: e.SourceLine, Entity: e.Entity, Reason: reason}
 					return r, nil
 				}
 			case seal(epoch, e, e.Prev) != e.Hash:
@@ -273,7 +305,7 @@ func VerifyChain(root string, current []byte, retired ...[]byte) (ChainReport, e
 				if len(ring) == 1 {
 					reason += " (or it was sealed with a key: set MEM7_CHAIN_KEY)"
 				}
-				r.Break = &ChainBreak{file, e.SourceLine, e.Entity, reason}
+				r.Break = &ChainBreak{File: file, Line: e.SourceLine, Entity: e.Entity, Reason: reason}
 				return r, nil
 			}
 			started, head = true, e.Hash
