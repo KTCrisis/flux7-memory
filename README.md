@@ -49,7 +49,7 @@ Default stdio mode (MCP client spawns the binary) :
 
 If a `mem7 serve` daemon is already running, stdio mode auto-detects it and becomes a thin proxy (stdin↔HTTP) instead of opening a second local store. Same command, zero config change.
 
-Daemon mode (shared across multiple clients via HTTP + SSE) :
+Daemon mode (one process shared by several clients over HTTP) :
 
 ```bash
 MEM7_TOKEN=mem7_secret123 ~/go/bin/mem7 serve
@@ -57,7 +57,7 @@ MEM7_TOKEN=mem7_secret123 ~/go/bin/mem7 serve
 
 The daemon listens on `127.0.0.1:9070`, this machine only. To serve other hosts, pass `--listen :9070` and set a token: without one, anyone who can reach the port reads and writes the memory.
 
-Exposes `/rpc` (HTTP JSON-RPC), `/sse` + `/messages` (MCP SSE transport), `/healthz`, and `/memory/snapshot_reminder`. flux7-mesh connects via SSE for MCP tool calls and via `/rpc` for decision writes — one daemon, one database.
+Exposes `/mcp` (MCP Streamable HTTP), `/rpc` (HTTP JSON-RPC), `/healthz`, `/memory/snapshot_reminder` and `/memory/chain`, plus `/sse` + `/messages`, the older MCP transport kept for existing clients. flux7-mesh connects to `/mcp` for MCP tool calls ([config](#provenance-and-agent-scopes)) and to `/rpc` for decision writes — one daemon, one database.
 
 Rebuild the SQLite index from the markdown workspace :
 
