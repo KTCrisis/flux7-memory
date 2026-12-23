@@ -38,7 +38,7 @@ The server is a single Go binary — zero dependencies, runs anywhere, deploys i
 - Natural language queries — agents don't need to learn FTS5 syntax
 - Neighbor expansion — automatically fetches surrounding context for sequential entries
 - Tag-based filtering, agent tracking, TTL, temporal range queries
-- Three transports : MCP stdio (Claude Code, Cursor) + HTTP JSON-RPC (SDKs, daemon mode) + MCP SSE (flux7-mesh integration)
+- Three transports : MCP stdio (Claude Code, Cursor) + HTTP JSON-RPC (SDKs, daemon mode) + MCP Streamable HTTP (flux7-mesh integration)
 - Provider-agnostic : works with Ollama, OpenAI, or any compatible embedding API. No vendor lock-in
 - Python SDK with structured responses (`Memory` objects, not raw text to parse)
 
